@@ -145,6 +145,42 @@
     </PreferenceCategory>
 
     <PreferenceCategory
+            android:key="dropboxCategory"
+            android:title="@string/dropbox_backups">
+
+        <Preference
+                android:key="dropboxStatus"
+                android:selectable="false"
+                android:summary="@string/dropbox_loading"
+                android:title="@string/dropbox_status"
+                app:iconSpaceReserved="false" />
+
+        <Preference
+                android:key="dropboxConnect"
+                android:summary="@string/dropbox_connect_summary"
+                android:title="@string/dropbox_connect"
+                app:iconSpaceReserved="false" />
+
+        <Preference
+                android:key="dropboxDisconnect"
+                android:title="@string/dropbox_disconnect"
+                app:iconSpaceReserved="false" />
+
+        <Preference
+                android:key="dropboxLastSuccess"
+                android:selectable="false"
+                android:summary="@string/dropbox_no_backup"
+                android:title="@string/dropbox_last_success"
+                app:iconSpaceReserved="false" />
+
+        <Preference
+                android:key="dropboxBackupNow"
+                android:title="@string/dropbox_backup_now"
+                app:iconSpaceReserved="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
             android:key="pref_key_debug"
             android:title="@string/troubleshooting">
 

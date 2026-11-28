@@ -40,6 +40,10 @@ kotlin {
     jvmToolchain(17)
 }
 
+val dropboxAppKey = providers.gradleProperty("loopDropboxAppKey").orElse("").get()
+require(dropboxAppKey.matches(Regex("[a-zA-Z0-9]*"))) { "Invalid Dropbox app key" }
+val backupTestBuild = providers.gradleProperty("loopBackupTest").orNull == "true"
+
 android {
     namespace = "org.isoron.uhabits"
     compileSdk = 36
@@ -56,6 +60,9 @@ android {
         minSdk = 28
         targetSdk = 36
         applicationId = "org.isoron.uhabits"
+        buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")
+        manifestPlaceholders["appAuthRedirectScheme"] = "org.isoron.uhabits.dropbox"
+        manifestPlaceholders["loopAppLabel"] = "@string/main_activity_title"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -81,6 +88,11 @@ android {
 
         debug {
             enableUnitTestCoverage = true
+            if (backupTestBuild) {
+                applicationIdSuffix = ".dropboxtest"
+                manifestPlaceholders["appAuthRedirectScheme"] = "org.isoron.uhabits.dropboxtest.dropbox"
+                manifestPlaceholders["loopAppLabel"] = "Loop (Dropbox Test)"
+            }
         }
     }
 
@@ -108,6 +120,7 @@ mokkery {
 dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(libs.appIntro)
+    implementation(libs.appauth)
     implementation(libs.jsr305)
     implementation(libs.kotlin.inject.runtime)
     implementation(libs.guava)

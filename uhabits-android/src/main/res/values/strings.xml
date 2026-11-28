@@ -240,4 +240,21 @@
     <string name="pref_midnight_delay_description">Wait until 3:00 AM to show a new day. Useful if you typically go to sleep after midnight. Requires app restart.</string>
     <string name="pref_animations_title">Disable animations</string>
     <string name="pref_animations_description">Disable confetti animation after adding a checkmark.</string>
+    <string name="dropbox_backups">Dropbox backups</string>
+    <string name="dropbox_status">Connection status</string>
+    <string name="dropbox_connect">Connect Dropbox</string>
+    <string name="dropbox_connect_summary">Upload your habit history to the app folder in your Dropbox account.</string>
+    <string name="dropbox_disconnect">Disconnect Dropbox</string>
+    <string name="dropbox_last_success">Last successful backup</string>
+    <string name="dropbox_backup_now">Back up now</string>
+    <string name="dropbox_no_backup">Never</string>
+    <string name="dropbox_loading">Checking connection…</string>
+    <string name="dropbox_disconnected">Disconnected</string>
+    <string name="dropbox_connecting">Connecting…</string>
+    <string name="dropbox_connected">Connected</string>
+    <string name="dropbox_disconnecting">Disconnecting…</string>
+    <string name="dropbox_uploading">Backing up…</string>
+    <string name="dropbox_connection_failed">Could not connect to Dropbox. Try again.</string>
+    <string name="dropbox_backup_failed">Connected. The last backup failed. Open Loop again later or tap Back up now to retry.</string>
+    <string name="dropbox_reconnect">Dropbox needs to be connected again.</string>
 </resources>

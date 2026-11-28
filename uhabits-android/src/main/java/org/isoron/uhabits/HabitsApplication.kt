@@ -27,6 +27,7 @@ import org.isoron.platform.time.setToday
 import org.isoron.uhabits.core.database.UnsupportedDatabaseVersionException
 import org.isoron.uhabits.core.reminders.ReminderScheduler
 import org.isoron.uhabits.core.ui.NotificationTray
+import org.isoron.uhabits.database.DropboxBackup
 import org.isoron.uhabits.inject.HabitsApplicationComponent
 import org.isoron.uhabits.inject.create
 import org.isoron.uhabits.utils.DatabaseUtils
@@ -37,6 +38,10 @@ import java.io.File
  * The Android application for Loop Habit Tracker.
  */
 class HabitsApplication : Application() {
+
+    internal val dropboxBackup by lazy {
+        BuildConfig.DROPBOX_APP_KEY.takeIf { it.isNotEmpty() }?.let { DropboxBackup(this, it) }
+    }
 
     private lateinit var context: Context
     private lateinit var widgetUpdater: WidgetUpdater

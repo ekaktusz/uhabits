@@ -45,7 +45,7 @@ source.
 
 * **Completely ad-free and open source.** There are no advertisements, annoying notifications or intrusive permissions in this app, and there will never be. The app is completely open-source (GPLv3).
 
-* **Works offline and respects your privacy.** Loop doesn't require an Internet connection or online account registration. Your confidential data is never sent to anyone. Neither the developers nor any third-parties have access to it.
+* **Works offline and respects your privacy.** Loop works without an Internet connection or online account. If you connect Dropbox in a build that supports it, Loop uploads a copy of your habit database to your Dropbox App Folder.
 
 ## Installing
 

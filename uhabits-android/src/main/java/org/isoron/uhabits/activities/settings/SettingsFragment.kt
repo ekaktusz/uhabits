@@ -19,6 +19,7 @@
 package org.isoron.uhabits.activities.settings
 
 import android.app.backup.BackupManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
@@ -27,17 +28,27 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.text.format.DateUtils
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.launch
+import net.openid.appauth.AuthorizationRequest
+import net.openid.appauth.AuthorizationResponse
+import net.openid.appauth.AuthorizationService
+import net.openid.appauth.AuthorizationServiceConfiguration
+import net.openid.appauth.ResponseTypeValues
 import org.isoron.platform.time.DayOfWeek
 import org.isoron.platform.time.JavaLocalDateFormatter
+import org.isoron.uhabits.BuildConfig
 import org.isoron.uhabits.HabitsApplication
 import org.isoron.uhabits.R
 import org.isoron.uhabits.activities.habits.list.RESULT_BUG_REPORT
@@ -47,10 +58,14 @@ import org.isoron.uhabits.activities.habits.list.RESULT_IMPORT_DATA
 import org.isoron.uhabits.activities.habits.list.RESULT_REPAIR_DB
 import org.isoron.uhabits.core.preferences.Preferences
 import org.isoron.uhabits.core.ui.NotificationTray
+import org.isoron.uhabits.database.DropboxApi
+import org.isoron.uhabits.database.DropboxBackup
+import org.isoron.uhabits.database.DropboxBackup.Status
 import org.isoron.uhabits.notifications.AndroidNotificationTray.Companion.createAndroidNotificationChannel
 import org.isoron.uhabits.notifications.RingtoneManager
 import org.isoron.uhabits.utils.StyledResources
 import org.isoron.uhabits.utils.applyBottomInset
+import org.isoron.uhabits.utils.showMessage
 import org.isoron.uhabits.utils.startActivitySafely
 import org.isoron.uhabits.widgets.WidgetUpdater
 import java.util.Locale
@@ -60,6 +75,18 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
     private var ringtoneManager: RingtoneManager? = null
     private lateinit var prefs: Preferences
     private var widgetUpdater: WidgetUpdater? = null
+    private var dropbox: DropboxBackup? = null
+    private var authorizationService: AuthorizationService? = null
+    private val dropboxAuthorization = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val response = result.data?.let(AuthorizationResponse::fromIntent)
+        val code = response?.authorizationCode
+        val verifier = response?.request?.codeVerifier
+        if (code != null && verifier != null && response.request.clientId == BuildConfig.DROPBOX_APP_KEY) {
+            dropbox?.connect(code, verifier, response.request.redirectUri.toString())
+        } else if (result.data != null) {
+            activity?.showMessage(getString(R.string.dropbox_connection_failed))
+        }
+    }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -89,7 +116,12 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
         if (appContext is HabitsApplication) {
             prefs = appContext.component.preferences
             widgetUpdater = appContext.component.widgetUpdater
+            dropbox = appContext.dropboxBackup
         }
+        findPreference("dropboxCategory").isVisible = dropbox != null
+        findPreference("dropboxConnect").isEnabled = false
+        findPreference("dropboxDisconnect").isVisible = false
+        findPreference("dropboxBackupNow").isVisible = false
         setResultOnPreferenceClick("importData", RESULT_IMPORT_DATA)
         setResultOnPreferenceClick("exportCSV", RESULT_EXPORT_CSV)
         setResultOnPreferenceClick("exportDB", RESULT_EXPORT_DB)
@@ -110,6 +142,16 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
         val sr = StyledResources(context!!)
         view.setBackgroundColor(sr.getColor(R.attr.contrast0))
         super.onViewCreated(view, savedInstanceState)
+        dropbox?.let { backup ->
+            viewLifecycleOwner.lifecycleScope.launch {
+                backup.state.collect(::updateDropboxPreferences)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        authorizationService?.dispose()
+        super.onDestroy()
     }
 
     override fun onCreateRecyclerView(
@@ -151,6 +193,18 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
                 startActivityForResult(intent, PUBLIC_BACKUP_REQUEST_CODE)
                 return true
             }
+            "dropboxConnect" -> {
+                connectDropbox()
+                return true
+            }
+            "dropboxDisconnect" -> {
+                dropbox?.disconnect()
+                return true
+            }
+            "dropboxBackupNow" -> {
+                dropbox?.backUpNow()
+                return true
+            }
         }
         return super.onPreferenceTreeClick(preference)
     }
@@ -179,6 +233,54 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
         weekdayPref.entryValues = dayValues
         weekdayPref.setDefaultValue(currentFirstWeekday.toString())
         weekdayPref.summary = dayNames[currentFirstWeekday % 7]
+    }
+
+    private fun connectDropbox() {
+        val context = requireContext()
+        val request = AuthorizationRequest.Builder(
+            AuthorizationServiceConfiguration(Uri.parse(DropboxApi.AUTHORIZE_ENDPOINT), Uri.parse(DropboxApi.TOKEN_ENDPOINT)),
+            BuildConfig.DROPBOX_APP_KEY,
+            ResponseTypeValues.CODE,
+            Uri.parse("${context.packageName}.dropbox:/oauth2redirect")
+        )
+            .setScope(DropboxApi.WRITE_SCOPE)
+            .setAdditionalParameters(mapOf("token_access_type" to "offline"))
+            .build()
+        try {
+            val service = authorizationService ?: AuthorizationService(context).also { authorizationService = it }
+            dropboxAuthorization.launch(service.getAuthorizationRequestIntent(request))
+        } catch (_: ActivityNotFoundException) {
+            activity?.showMessage(getString(R.string.dropbox_connection_failed))
+        }
+    }
+
+    private fun updateDropboxPreferences(state: DropboxBackup.State) {
+        val status = state.status
+        val canConnect = status == Status.DISCONNECTED || status == Status.RECONNECT || status == Status.CONNECTION_FAILED
+        val connected = status == Status.CONNECTED || status == Status.BACKUP_FAILED
+        val statusText = when (status) {
+            Status.LOADING -> R.string.dropbox_loading
+            Status.DISCONNECTED -> R.string.dropbox_disconnected
+            Status.CONNECTING -> R.string.dropbox_connecting
+            Status.CONNECTED -> R.string.dropbox_connected
+            Status.DISCONNECTING -> R.string.dropbox_disconnecting
+            Status.UPLOADING -> R.string.dropbox_uploading
+            Status.CONNECTION_FAILED -> R.string.dropbox_connection_failed
+            Status.BACKUP_FAILED -> R.string.dropbox_backup_failed
+            Status.RECONNECT -> R.string.dropbox_reconnect
+        }
+        findPreference("dropboxStatus").setSummary(statusText)
+        findPreference("dropboxConnect").isVisible = canConnect
+        findPreference("dropboxConnect").isEnabled = canConnect
+        findPreference("dropboxDisconnect").isVisible = connected || status == Status.UPLOADING
+        findPreference("dropboxDisconnect").isEnabled = connected
+        findPreference("dropboxBackupNow").isVisible = connected || status == Status.UPLOADING
+        findPreference("dropboxBackupNow").isEnabled = connected
+        findPreference("dropboxLastSuccess").summary = if (state.lastSuccess == 0L) {
+            getString(R.string.dropbox_no_backup)
+        } else {
+            DateUtils.formatDateTime(requireContext(), state.lastSuccess, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
+        }
     }
 
     override fun onSharedPreferenceChanged(

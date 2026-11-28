@@ -33,7 +33,32 @@ class AutoBackup(private val context: Context) {
 
     private val backupPattern = Regex("^Loop Habits Backup .+\\.db$")
 
-    fun run(keep: Int = 5) {
+    fun run(keep: Int = 5) = run(keep) { false }
+
+    internal fun run(keep: Int = 5, offerSnapshot: (File?) -> Boolean) {
+        var sharedSnapshot: File? = null
+        try {
+            synchronized(localBackupLock) {
+                runLocal(keep) { createSnapshot().also { sharedSnapshot = it } }
+            }
+        } finally {
+            val snapshot = sharedSnapshot
+            if (!offerSnapshot(snapshot)) snapshot?.delete()
+        }
+    }
+
+    internal fun createSnapshot(): File {
+        val snapshot = File.createTempFile("loop-backup-", ".db", context.cacheDir)
+        try {
+            DatabaseUtils.copyDatabaseSnapshot(context, snapshot)
+            return snapshot
+        } catch (e: Exception) {
+            snapshot.delete()
+            throw e
+        }
+    }
+
+    private fun runLocal(keep: Int, snapshot: () -> File) {
         Log.i("AutoBackup", "Starting automatic backups...")
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         val uriString = prefs.getString("publicBackupFolder", null)
@@ -45,29 +70,29 @@ class AutoBackup(private val context: Context) {
                 DocumentFile.fromFile(File(uri.path!!))
             }
             if (dir != null) {
-                runInPublicDir(dir, keep)
+                runInPublicDir(dir, keep, snapshot)
                 return
             }
         }
 
         val basedir = AndroidDirFinder(context).getFilesDir("Backups") ?: return
-        runInPrivateDir(basedir, keep)
+        runInPrivateDir(basedir, keep, snapshot)
     }
 
-    private fun runInPrivateDir(dir: File, keep: Int) {
+    private fun runInPrivateDir(dir: File, keep: Int, snapshot: () -> File) {
         val files = dir.listFiles()?.toMutableList() ?: mutableListOf()
         files.sortBy { it.lastModified() }
         val newestTimestamp = files.lastOrNull()?.lastModified() ?: 0L
         removeOldestPrivate(files, keep)
         val now = System.currentTimeMillis()
         if (now - newestTimestamp > DateUtils.DAY_LENGTH) {
-            DatabaseUtils.saveDatabaseCopy(context, dir)
+            DatabaseUtils.saveDatabaseCopy(dir, snapshot())
         } else {
             Log.i("AutoBackup", "Fresh backup found (timestamp=$newestTimestamp)")
         }
     }
 
-    private fun runInPublicDir(dir: DocumentFile, keep: Int) {
+    private fun runInPublicDir(dir: DocumentFile, keep: Int, snapshot: () -> File) {
         val files = dir.listFiles()
             .filter { it.isFile && it.name?.matches(backupPattern) == true }
             .sortedBy { it.lastModified() }
@@ -75,7 +100,7 @@ class AutoBackup(private val context: Context) {
         removeOldestPublic(files, keep)
         val now = System.currentTimeMillis()
         if (now - newestTimestamp > DateUtils.DAY_LENGTH) {
-            DatabaseUtils.saveDatabaseCopy(context, dir)
+            DatabaseUtils.saveDatabaseCopy(context, dir, snapshot())
         } else {
             Log.i("AutoBackup", "Fresh backup found (timestamp=$newestTimestamp)")
         }
@@ -95,5 +120,9 @@ class AutoBackup(private val context: Context) {
             Log.i("AutoBackup", "Removing ${file.uri}")
             file.delete()
         }
+    }
+
+    companion object {
+        private val localBackupLock = Any()
     }
 }

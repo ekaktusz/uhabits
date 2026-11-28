@@ -134,7 +134,8 @@ class ListHabitsActivity : AppCompatActivity(), Preferences.Listener {
 
         taskRunner.run {
             try {
-                AutoBackup(this@ListHabitsActivity).run()
+                val app = application as HabitsApplication
+                AutoBackup(app).run { snapshot -> app.dropboxBackup?.enqueueAutomatic(snapshot) == true }
                 appComponent.widgetUpdater.updateWidgets()
             } catch (e: Exception) {
                 Log.e("ListHabitActivity", "TaskRunner failed", e)

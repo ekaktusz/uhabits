@@ -59,32 +59,47 @@ object DatabaseUtils {
 
     @JvmStatic
     @Throws(IOException::class)
-    fun saveDatabaseCopy(context: Context, dir: File): String {
+    fun saveDatabaseCopy(context: Context, dir: File): String =
+        saveDatabaseCopy(dir, getDatabaseFile(context))
+
+    internal fun saveDatabaseCopy(dir: File, source: File): String {
         val dateFormat: SimpleDateFormat = getBackupDateFormat()
         val date = dateFormat.format(System.currentTimeMillis())
         val filename = "${dir.absolutePath}/Loop Habits Backup $date.db"
         Log.i("DatabaseUtils", "Writing: $filename")
-        val db = getDatabaseFile(context)
         val dbCopy = File(filename)
-        db.copyTo(dbCopy)
+        source.copyTo(dbCopy)
         return dbCopy.absolutePath
     }
 
     @JvmStatic
     @Throws(IOException::class)
-    fun saveDatabaseCopy(context: Context, dir: DocumentFile): String {
+    fun saveDatabaseCopy(context: Context, dir: DocumentFile): String =
+        saveDatabaseCopy(context, dir, getDatabaseFile(context))
+
+    internal fun saveDatabaseCopy(context: Context, dir: DocumentFile, source: File): String {
         val dateFormat: SimpleDateFormat = getBackupDateFormat()
         val date = dateFormat.format(System.currentTimeMillis())
         val file = dir.createFile("application/octet-stream", "Loop Habits Backup $date.db")
             ?: throw IOException("Unable to create backup file")
         Log.i("DatabaseUtils", "Writing: ${file.uri}")
-        val db = getDatabaseFile(context)
-        FileInputStream(db).use { input ->
+        FileInputStream(source).use { input ->
             context.contentResolver.openOutputStream(file.uri)?.use { output ->
                 input.copyTo(output)
             }
         }
         return file.uri.toString()
+    }
+
+    internal fun copyDatabaseSnapshot(context: Context, destination: File) {
+        val db = openDatabase()
+        // Loop disables WAL. Holding the writer transaction prevents commits during the file copy.
+        db.beginTransactionNonExclusive()
+        try {
+            getDatabaseFile(context).copyTo(destination, overwrite = true)
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun openDatabase(): SQLiteDatabase {

@@ -19,6 +19,7 @@
 
 package org.isoron.uhabits.database
 
+import android.database.sqlite.SQLiteDatabase
 import org.isoron.platform.time.DateUtils
 import org.isoron.uhabits.AndroidDirFinder
 import org.isoron.uhabits.BaseAndroidTest
@@ -29,7 +30,6 @@ import java.io.FileOutputStream
 class AutoBackupTest : BaseAndroidTest() {
     @Test
     fun testRun() {
-        DateUtils.setFixedLocalTime(40 * DateUtils.DAY_LENGTH)
         val basedir = AndroidDirFinder(targetContext).getFilesDir("Backups")!!
         createTestFiles(basedir, 30)
 
@@ -38,7 +38,8 @@ class AutoBackupTest : BaseAndroidTest() {
 
         for (k in 1..25) assertDoesNotExist("${basedir.path}/test-$k.txt")
         for (k in 26..30) assertExists("${basedir.path}/test-$k.txt")
-        assertExists("${basedir.path}/Loop Habits Backup 1970-02-10 000000.db")
+        val backupName = Regex("Loop Habits Backup \\d{4}-\\d{2}-\\d{2} \\d{6}\\.db")
+        assertEquals(1, basedir.listFiles()!!.count { it.isFile && backupName.matches(it.name) })
     }
 
     @Test
@@ -50,6 +51,28 @@ class AutoBackupTest : BaseAndroidTest() {
         // Should not crash
         val autoBackup = AutoBackup(targetContext)
         autoBackup.run()
+    }
+
+    @Test
+    fun testSnapshotIsReadableAndIndependentOfLaterWrites() {
+        val originalCount = habitList.size()
+        val snapshot = AutoBackup(targetContext).createSnapshot()
+        try {
+            fixtures.createEmptyHabit()
+            assertEquals(originalCount + 1, habitList.size())
+            SQLiteDatabase.openDatabase(snapshot.path, null, SQLiteDatabase.OPEN_READONLY).use { database ->
+                database.rawQuery("PRAGMA quick_check", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("ok", cursor.getString(0))
+                }
+                database.rawQuery("SELECT COUNT(*) FROM Habits", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(originalCount, cursor.getInt(0))
+                }
+            }
+        } finally {
+            snapshot.delete()
+        }
     }
 
     private fun assertExists(path: String) {
