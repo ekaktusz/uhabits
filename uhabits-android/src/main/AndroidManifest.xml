@@ -37,11 +37,8 @@
 
         <activity
             android:name=".activities.habits.edit.EditHabitActivity"
-            android:exported="true">
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value=".activities.habits.list.ListHabitsActivity" />
-        </activity>
+            android:exported="true"
+            android:parentActivityName="org.isoron.uhabits.activities.habits.list.ListHabitsActivity" />
 
         <meta-data
             android:name="com.google.android.backup.api_key"
@@ -67,19 +64,13 @@
 
         <activity
             android:name=".activities.habits.show.ShowHabitActivity"
-            android:label="@string/title_activity_show_habit">
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value=".activities.habits.list.ListHabitsActivity" />
-        </activity>
+            android:label="@string/title_activity_show_habit"
+            android:parentActivityName="org.isoron.uhabits.activities.habits.list.ListHabitsActivity" />
 
         <activity
             android:name=".activities.settings.SettingsActivity"
-            android:label="@string/settings">
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value=".activities.habits.list.ListHabitsActivity" />
-        </activity>
+            android:label="@string/settings"
+            android:parentActivityName="org.isoron.uhabits.activities.habits.list.ListHabitsActivity" />
 
         <activity
             android:name=".activities.intro.IntroActivity"
@@ -115,11 +106,8 @@
 
         <activity
             android:name=".activities.about.AboutActivity"
-            android:label="@string/about">
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value=".activities.habits.list.ListHabitsActivity" />
-        </activity>
+            android:label="@string/about"
+            android:parentActivityName="org.isoron.uhabits.activities.habits.list.ListHabitsActivity" />
 
         <activity
             android:name=".notifications.SnoozeDelayPickerActivity"
